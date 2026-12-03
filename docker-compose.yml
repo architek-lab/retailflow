@@ -1,7 +1,7 @@
-
 services:
 
   ephemeral-db:
+    # No volume mounted on purpose: data is lost when the container is removed
     image: postgres:16
     container_name: retailflow-ephemeral
     restart: unless-stopped
@@ -13,9 +13,6 @@ services:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: ${DB_NAME}
-
-    tmpfs:
-      - /var/lib/postgresql/data
 
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]

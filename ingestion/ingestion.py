@@ -1,4 +1,3 @@
-
 import os
 import logging
 import pandas as pd
@@ -6,7 +5,6 @@ import pandas as pd
 from sqlalchemy import create_engine, text
 
 
-# Logging configuration
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(levelname)s - %(message)s"
@@ -15,7 +13,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-# Database settings
 DB_USER = os.environ["DB_USER"]
 DB_PASSWORD = os.environ["DB_PASSWORD"]
 DB_NAME = os.environ["DB_NAME"]
@@ -27,7 +24,6 @@ def ingest_data():
 
     df = pd.read_csv("/data/sales.csv")
 
-    # Standardise column names
     df.columns = [
         "date",
         "product_id",
@@ -41,6 +37,8 @@ def ingest_data():
 
     logger.info("Read %s records from CSV", len(df))
 
+    records = df.to_dict("records")
+
     for host in HOSTS:
 
         engine = create_engine(
@@ -50,7 +48,6 @@ def ingest_data():
         try:
             with engine.begin() as connection:
 
-                # Create table
                 connection.execute(text("""
                     CREATE TABLE IF NOT EXISTS sales (
                         date DATE,
@@ -62,18 +59,17 @@ def ingest_data():
                     );
                 """))
 
-                logger.info("Sales table created or already exists in %s", host)
-
-                # Clear previous records before refreshing
-                connection.execute(text("DELETE FROM sales"))
-
-                # Load current CSV records
-                df.to_sql(
-                    "sales",
-                    connection,
-                    if_exists="append",
-                    index=False
-                )
+                # Insert the row, or update it if product_id already exists
+                connection.execute(text("""
+                    INSERT INTO sales (date, product_id, product, quantity, unit_price, sales)
+                    VALUES (:date, :product_id, :product, :quantity, :unit_price, :sales)
+                    ON CONFLICT (product_id) DO UPDATE SET
+                        date       = EXCLUDED.date,
+                        product    = EXCLUDED.product,
+                        quantity   = EXCLUDED.quantity,
+                        unit_price = EXCLUDED.unit_price,
+                        sales      = EXCLUDED.sales;
+                """), records)
 
             logger.info("Successfully loaded %s records into %s", len(df), host)
 
